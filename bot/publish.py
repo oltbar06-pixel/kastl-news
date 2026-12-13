@@ -4,6 +4,9 @@
 Читает posts.json (список постов) и journal.json (уже опубликованные id),
 публикует в Telegram фото с подписью для постов, у которых дата — сегодня по
 Москве, а время выхода уже наступило.
+
+Поле img поста: путь к локальному файлу от корня репозитория ИЛИ URL
+(http/https). URL Telegram скачивает сам — файлы хранить не нужно.
 """
 
 import json
@@ -36,6 +39,16 @@ def load_journal():
         return json.load(f)
 
 
+def send_photo(token, img, caption):
+    url = API_URL.format(token=token)
+    data = {"chat_id": CHAT_ID, "caption": caption}
+    if img.startswith("http://") or img.startswith("https://"):
+        # Telegram скачает картинку по ссылке сам
+        return requests.post(url, data={**data, "photo": img}, timeout=120)
+    with (ROOT / img).open("rb") as photo:
+        return requests.post(url, data=data, files={"photo": photo}, timeout=120)
+
+
 def main():
     token = os.environ.get("BOT_TOKEN")
     if not token:
@@ -61,16 +74,10 @@ def main():
             print(f"Пост {pid} уже опубликован, пропускаю.")
             continue
 
-        img_path = ROOT / post["img"]
+        img = post["img"]
         print(f"Публикую пост {pid} (время выхода {int(post['hh']):02d}:{int(post['mm']):02d} МСК)...")
 
-        with img_path.open("rb") as photo:
-            resp = requests.post(
-                API_URL.format(token=token),
-                data={"chat_id": CHAT_ID, "caption": post["text"]},
-                files={"photo": photo},
-                timeout=60,
-            )
+        resp = send_photo(token, img, post["text"])
         data = resp.json()
         if not data.get("ok"):
             print(

@@ -1,0 +1,39 @@
+name: Kastl news
+
+on:
+  schedule:
+    - cron: '14 8 * * *'
+    - cron: '52 12 * * *'
+    - cron: '37 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download images
+        run: |
+          mkdir -p img
+          curl -fsSL -o img/tga.png "https://www.mirf.ru/backend/wp-content/uploads/2026/12/7sVTwY4kJjArPoKZxiCDmNNuDgy8hzg1DtC9P3Ds/x1200-y630.png"
+          curl -fsSL -o img/cube.jpg "https://storage.yandexcloud.net/s3-k8s-metaratings-storage/images/02/54/025404f435cfca40e72ece1acb518dc9.jpg"
+          curl -fsSL -o img/yandex.png "https://avatars.mds.yandex.net/get-lpc/12602567/1aad966e-f5ab-4308-bfd5-c421facc6a83/orig"
+      - name: Install requests
+        run: pip install requests
+      - name: Publish
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: python bot/publish.py
+      - name: Save journal
+        run: |
+          git config user.name "kastl-bot"
+          git config user.email "bot@kastl.local"
+          git add journal.json
+          git diff --staged --quiet || git commit -m "journal"
+          git push

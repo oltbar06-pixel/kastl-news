@@ -1,0 +1,43 @@
+name: post-video
+on:
+  schedule:
+    # 09:30 UTC = 12:30 MSK, разово 17 декабря
+    - cron: '30 9 17 12 *'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "yes" to send the video right now'
+        required: true
+        default: 'no'
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send video to @kastl_tv
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.confirm }}" != "yes" ]; then
+            echo "Manual run without confirmation - skipped"
+            exit 0
+          fi
+          if [ ! -f video/file_id.txt ]; then
+            echo "Already sent (file_id.txt removed) - nothing to do"
+            exit 0
+          fi
+          FILE_ID=$(cat video/file_id.txt)
+          CAPTION=$(cat video/caption.txt)
+          RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${{ secrets.BOT_TOKEN }}/sendVideo" \
+            -d chat_id=@kastl_tv \
+            --data-urlencode "video=${FILE_ID}" \
+            --data-urlencode "caption=${CAPTION}" \
+            -d supports_streaming=true)
+          echo "$RESPONSE"
+          echo "$RESPONSE" | grep -q '"ok":true'
+      - name: Mark as sent
+        run: |
+          git config user.name kastl-bot
+          git config user.email bot@kastl.local
+          git rm -q video/file_id.txt video/caption.txt
+          git commit -q -m "video sent to @kastl_tv"
+          git push
